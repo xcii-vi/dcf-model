@@ -1,6 +1,6 @@
 # DCF Model in Python
 
-A Discounted Cash Flow (DCF) valuation built in Python instead of Excel. It pulls live company data from Yahoo Finance, builds the discount rate with CAPM/WACC, and prints a full valuation with a sensitivity grid.
+A Discounted Cash Flow (DCF) valuation built in Python instead of Excel. It pulls live company data from Yahoo Finance, builds the discount rate with CAPM/WACC, runs bull/base/bear scenarios, compares several companies side by side, and exports a **live Excel model** (real formulas, not pasted values).
 
 Every step of the model is a small, tested function (`def`), so changing the discount rate or growth takes one flag instead of a rebuilt spreadsheet.
 
@@ -16,7 +16,10 @@ python3 -m venv .venv
 ## Examples
 
 ```bash
-python main.py AAPL                       # default assumptions
+python main.py AAPL                       # full report for one company
+python main.py AAPL MSFT GOOGL NVDA       # comparison table, ranked by weighted upside
+python main.py AAPL MSFT --excel          # also save a live Excel model to exports/
+python main.py AAPL MSFT --detail         # comparison + every full report
 python main.py MSFT --base avg3           # smooth a lumpy FCF year with a 3-year average
 python main.py AAPL --wacc 0.09           # test your own discount rate
 python main.py AAPL --tg 0.03 --years 10  # longer forecast, higher terminal growth
@@ -31,7 +34,9 @@ python main.py NVDA --growth 0.15         # override the starting growth rate
 | `--years` | forecast years | 5 |
 | `--wacc` | use this discount rate instead of CAPM/WACC | computed |
 | `--growth` | starting growth rate (fades to `--tg`) | historical FCF CAGR, clamped 0–15% |
-| `--base` | base FCF: `latest` year or `avg3` | latest |
+| `--base` | base FCF: `latest` year, `avg3`, or `conservative` (lower of the two) | latest |
+| `--excel [PATH]` | save a live Excel model | `exports/dcf_<tickers>_<date>.xlsx` |
+| `--detail` | with several tickers, also print each full report | off |
 
 ## How the model works
 
@@ -54,6 +59,22 @@ python main.py NVDA --growth 0.15         # override the starting growth rate
    Historical FCF CAGR: 11.0%   |   Model used: 11.0%
 ```
 
+9. **Scenarios**: bear / base / bull weighted 25 / 50 / 25. Each shift is sized to something real:
+
+| | Bear | Base | Bull | Why |
+|---|---|---|---|---|
+| Starting growth | −half (≥2 pts) | historical | +half (≥2 pts, cap 25%) | few firms sustain >20–25% FCF growth |
+| WACC | +1 pt | CAPM | −1 pt | ±0.2 beta uncertainty × ~5.5% ERP ≈ ±1.1 pts |
+| Terminal growth | −1 pt | 2.5% | +0.5 pt | must stay below long-run nominal GDP (~4%) |
+| Base FCF | lower of latest / 3-yr avg | latest | latest | no credit for a peak year in the bear case |
+
+## Excel export
+
+`--excel` writes a Summary sheet (one row per company, ranked, ticker links to its sheet) and one model sheet per company:
+- **Yellow cells are inputs** (base FCF, WACC, terminal growth, debt, cash, shares, yearly growth). Change one and the projection, terminal value, EV, equity, value per share and upside **recalculate in Excel**.
+- Scenario table with a live `SUMPRODUCT` probability-weighted value
+- Sensitivity grid as a red→green heatmap, reverse DCF, FCF history, data notes
+
 The model prints warnings when the base FCF is negative, when the terminal value is more than 75% of EV, and whenever a data default was used (missing beta, stale interest expense, currency mismatch).
 
 ## Project layout
@@ -63,8 +84,11 @@ The model prints warnings when the base FCF is negative, when the terminal value
 | `dcf.py` | DCF math: projection, discounting, terminal value, sensitivity grid, growth helpers, reverse DCF |
 | `wacc.py` | CAPM cost of equity, after-tax cost of debt, WACC |
 | `data.py` | the only file that uses the internet: fetches and cleans Yahoo Finance data |
-| `main.py` | command-line tool and report |
-| `tests/` | 40+ tests based on calculator-checkable examples; all offline |
+| `valuation.py` | the valuation brain: one company + assumptions → full result (no printing, no internet) |
+| `scenarios.py` | bear / base / bull rules and probability-weighted value |
+| `export.py` | live Excel workbook (openpyxl) |
+| `main.py` | command-line tool: single report or multi-ticker comparison |
+| `tests/` | 60+ tests based on calculator-checkable examples; all offline |
 
 ```bash
 .venv/bin/python -m pytest

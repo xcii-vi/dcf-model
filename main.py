@@ -1,15 +1,14 @@
 """DCF valuation from the command line.
 
 Usage examples:
-    python main.py AAPL
-    python main.py MSFT --base avg3
-    python main.py AAPL --wacc 0.09 --tg 0.03      # test your own discount rate
+    python main.py AAPL                          # full report for one company
+    python main.py AAPL MSFT GOOGL NVDA          # comparison table (screener)
+    python main.py AAPL MSFT --excel             # also save a live Excel model
+    python main.py AAPL --wacc 0.09 --tg 0.03    # test your own discount rate
     python main.py NVDA --growth 0.15 --years 10
 
-Three layers:
-    value_company()  - does the thinking, returns results, prints nothing (testable)
-    print_report()   - does the showing
-    main()           - reads your options, fetches data, handles errors
+The thinking lives in valuation.py and scenarios.py. This file only reads
+your options, fetches data, prints, and handles errors.
 """
 
 from __future__ import annotations
@@ -17,130 +16,15 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from dataclasses import dataclass, field
 
 import pandas as pd
 
-from data import CompanyData, CompanyDataError, fetch_company
-from dcf import (
-    discount_factor,
-    enterprise_value,
-    equity_value,
-    growth_path,
-    historical_cagr,
-    implied_growth,
-    project_fcf,
-    sensitivity_table,
-    suggest_growth,
-    value_per_share,
-)
-from wacc import build_wacc
+from data import CompanyDataError, fetch_company
+from dcf import discount_factor, growth_path, historical_cagr
+from scenarios import ScenarioSet, run_scenarios
+from valuation import BASE_METHODS, Valuation
 
-TV_SHARE_WARNING = 0.75
-
-
-@dataclass
-class Valuation:
-    company: CompanyData
-    base_fcf: float
-    base_note: str
-    growth_rates: list[float]
-    growth_note: str
-    wacc_parts: dict | None       # None when the user typed their own --wacc
-    rate: float
-    terminal_growth: float
-    fcfs: list[float]
-    ev: dict
-    equity: float
-    price_per_share: float
-    upside: float
-    grid: pd.DataFrame
-    market_implied_growth: float | None  # reverse DCF; None = unreachable
-    warnings: list[str] = field(default_factory=list)
-
-
-def choose_base_fcf(history: list[float], method: str) -> tuple[float, str]:
-    """Starting free cash flow: the latest year, or the average of the last 3."""
-    if method == "avg3":
-        last = history[-3:]
-        return sum(last) / len(last), f"average of last {len(last)} years"
-    return history[-1], "latest fiscal year"
-
-
-def value_company(
-    company: CompanyData,
-    risk_free: float = 0.042,
-    equity_risk_premium: float = 0.055,
-    terminal_growth: float = 0.025,
-    years: int = 5,
-    wacc_override: float | None = None,
-    growth_override: float | None = None,
-    base: str = "latest",
-) -> Valuation:
-    """Run the full DCF for one company. Prints nothing."""
-    warnings = list(company.notes)
-
-    base_fcf, base_note = choose_base_fcf(company.fcf_history, base)
-    if base_fcf <= 0:
-        warnings.append(
-            "Base free cash flow is negative/zero: a DCF on cash-burning firms "
-            "is not meaningful. Try --base avg3 or --growth, or use another method."
-        )
-
-    if growth_override is not None:
-        start_g, growth_note = growth_override, "your --growth input"
-    else:
-        start_g, growth_note = suggest_growth(company.fcf_history)
-    rates = growth_path(start_g, terminal_growth, years)
-
-    if wacc_override is not None:
-        wacc_parts, rate = None, wacc_override
-    else:
-        wacc_parts = build_wacc(
-            risk_free=risk_free,
-            beta=company.beta,
-            equity_risk_premium=equity_risk_premium,
-            pre_tax_cost_of_debt=company.pre_tax_cost_of_debt,
-            tax_rate=company.tax_rate,
-            equity_value=company.market_cap,
-            debt_value=company.total_debt,
-        )
-        rate = wacc_parts["wacc"]
-
-    fcfs = project_fcf(base_fcf, rates)
-    ev = enterprise_value(fcfs, rate, terminal_growth)  # raises if rate <= g
-    equity = equity_value(ev["enterprise_value"], company.total_debt, company.total_cash)
-    per_share = value_per_share(equity, company.shares)
-
-    if ev["tv_share"] > TV_SHARE_WARNING:
-        warnings.append(
-            f"Terminal value is {ev['tv_share']:.0%} of enterprise value: the answer "
-            f"depends mostly on what happens after year {years}."
-        )
-
-    grid_rates = [rate + d for d in (-0.02, -0.01, 0.0, 0.01, 0.02)]  # exact, so the middle row = base case
-    grid_growths = [round(terminal_growth + d, 4) for d in (-0.01, -0.005, 0.0, 0.005, 0.01)]
-    grid = sensitivity_table(
-        base_fcf, rates, grid_rates, grid_growths,
-        company.total_debt, company.total_cash, company.shares,
-    )
-
-    market_g = implied_growth(
-        company.price, base_fcf, rate, terminal_growth, years,
-        company.total_debt, company.total_cash, company.shares,
-    )
-
-    return Valuation(
-        company=company, base_fcf=base_fcf, base_note=base_note,
-        growth_rates=rates, growth_note=growth_note, wacc_parts=wacc_parts,
-        rate=rate, terminal_growth=terminal_growth, fcfs=fcfs, ev=ev,
-        equity=equity, price_per_share=per_share,
-        upside=per_share / company.price - 1, grid=grid,
-        market_implied_growth=market_g, warnings=warnings,
-    )
-
-
-# --- printing ----------------------------------------------------------------
+LINE = "-" * 64
 
 
 def bn(x: float) -> str:
@@ -148,11 +32,17 @@ def bn(x: float) -> str:
     return f"{x / 1e9:,.2f}bn"
 
 
+def pct(x: float | None, digits: int = 1) -> str:
+    return "n/a" if x is None else f"{x:.{digits}%}"
+
+
+# --- single-company report ----------------------------------------------------
+
+
 def print_report(v: Valuation) -> None:
     c = v.company
-    line = "-" * 64
     print(f"\n{c.name} ({c.ticker})  |  currency: {c.currency}")
-    print(line)
+    print(LINE)
 
     print("1) INPUTS")
     hist = ", ".join(f"{y[:4]}: {bn(f)}" for y, f in zip(c.fcf_years, c.fcf_history))
@@ -169,14 +59,14 @@ def print_report(v: Valuation) -> None:
         print(f"   WACC               {v.rate:.2%}")
     else:
         print(f"   WACC               {v.rate:.2%}  (your --wacc input)")
-    print(line)
+    print(LINE)
 
     print("2) PROJECTION")
     print(f"   {'Year':>4} {'Growth':>8} {'FCF':>12} {'Disc. factor':>13} {'PV':>12}")
     for t, (g, f) in enumerate(zip(v.growth_rates, v.fcfs), start=1):
         df = discount_factor(v.rate, t)
         print(f"   {t:>4} {g:>8.1%} {bn(f):>12} {df:>13.4f} {bn(f * df):>12}")
-    print(line)
+    print(LINE)
 
     print("3) VALUATION")
     e = v.ev
@@ -191,22 +81,18 @@ def print_report(v: Valuation) -> None:
     print(f"   Current price             {c.price:>10,.2f}")
     verdict = "UNDERVALUED" if v.upside > 0 else "OVERVALUED"
     print(f"   Upside / downside         {v.upside:>+10.1%}   -> model says {verdict}")
-    print(line)
+    print(LINE)
 
     print("4) SENSITIVITY: value per share (rows = WACC, columns = terminal growth)")
-    g = v.grid.copy()
-    header = "   WACC \\ g " + "".join(f"{col:>10.1%}" for col in g.columns)
-    print(header)
-    for r, row in g.iterrows():
+    print("   WACC \\ g " + "".join(f"{col:>10.1%}" for col in v.grid.columns))
+    for r, row in v.grid.iterrows():
         mark = "*" if abs(r - v.rate) < 1e-9 else " "
         cells = "".join(f"{x:>10,.2f}" if pd.notna(x) else f"{'n/a':>10}" for x in row)
         print(f"   {mark}{r:>8.2%} {cells}")
     print("   (* = base case row; middle column = base terminal growth)")
-    print(line)
+    print(LINE)
 
     print("5) REVERSE DCF: what growth is the market price assuming?")
-    hist_g = historical_cagr(c.fcf_history)
-    hist_txt = f"{hist_g:.1%}" if hist_g is not None else "n/a"
     if v.market_implied_growth is None:
         print("   Can't solve: no starting growth between -50% and +100% gives today's price")
         print("   (or base FCF is negative).")
@@ -215,13 +101,59 @@ def print_report(v: Valuation) -> None:
         path = growth_path(mg, v.terminal_growth, len(v.growth_rates))
         print(f"   At WACC {v.rate:.2%}, the price {c.price:,.2f} implies starting FCF growth of {mg:.1%}")
         print(f"   fading: {', '.join(f'{g:.1%}' for g in path)} -> {v.terminal_growth:.1%} forever")
-        print(f"   Historical FCF CAGR: {hist_txt}   |   Model used: {v.growth_rates[0]:.1%}")
+        print(f"   Historical FCF CAGR: {pct(historical_cagr(c.fcf_history))}   |   "
+              f"Model used: {v.growth_rates[0]:.1%}")
 
+
+def print_scenarios(s: ScenarioSet) -> None:
+    print(LINE)
+    print("6) SCENARIOS")
+    print(f"   {'':<6} {'Prob':>5} {'Start g':>8} {'WACC':>7} {'Term g':>7} {'Base FCF':>10} "
+          f"{'Value':>9} {'Upside':>8}")
+    for inp in s.inputs:
+        v = s.valuations[inp.name]
+        print(f"   {inp.name:<6} {inp.probability:>5.0%} {inp.start_growth:>8.1%} {inp.wacc:>7.2%} "
+              f"{inp.terminal_growth:>7.1%} {bn(v.base_fcf):>10} {v.price_per_share:>9,.2f} "
+              f"{v.upside:>+8.1%}")
+    print(f"   {'Probability-weighted value':<55} {s.weighted_value:>9,.2f} {s.weighted_upside:>+8.1%}")
+    print("   Bear: growth -half (min 2pt), WACC +1pt, terminal 1pt lower, base FCF = lower of latest/3yr avg")
+    print("   Bull: growth +half (min 2pt, max 25%), WACC -1pt, terminal +0.5pt")
+
+
+def print_warnings(v: Valuation) -> None:
     if v.warnings:
-        print(line)
+        print(LINE)
         print("WARNINGS / DATA NOTES")
         for w in v.warnings:
             print(f"   ! {w}")
+    print()
+
+
+# --- multi-company comparison --------------------------------------------------
+
+
+def print_comparison(results: list[ScenarioSet], failures: dict[str, str]) -> None:
+    ranked = sorted(results, key=lambda r: r.weighted_upside, reverse=True)
+    print("\nDCF COMPARISON (sorted by probability-weighted upside)")
+    head = (f"{'Ticker':<8} {'Price':>9} {'Bear':>9} {'Base':>9} {'Bull':>9} {'Weighted':>9} "
+            f"{'Upside':>8} {'WACC':>7} {'Hist g':>7} {'Mkt g':>7} {'TV%':>5}")
+    print("-" * len(head))
+    print(head)
+    print("-" * len(head))
+    for r in ranked:
+        b, c = r.base, r.company
+        flag = "*" if b.warnings else " "
+        print(f"{c.ticker + flag:<8} {c.price:>9,.2f} "
+              f"{r.valuations['Bear'].price_per_share:>9,.2f} {b.price_per_share:>9,.2f} "
+              f"{r.valuations['Bull'].price_per_share:>9,.2f} {r.weighted_value:>9,.2f} "
+              f"{r.weighted_upside:>+8.1%} {b.rate:>7.2%} {pct(historical_cagr(c.fcf_history)):>7} "
+              f"{pct(b.market_implied_growth):>7} {b.ev['tv_share']:>5.0%}")
+    print("-" * len(head))
+    print("Hist g = historical FCF CAGR | Mkt g = growth implied by today's price (reverse DCF)")
+    if any(r.base.warnings for r in results):
+        print("* = has data notes/warnings: run that ticker on its own to see them")
+    for ticker, err in failures.items():
+        print(f"SKIPPED {ticker}: {err}")
     print()
 
 
@@ -230,37 +162,61 @@ def print_report(v: Valuation) -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="DCF valuation with live Yahoo Finance data.")
-    p.add_argument("ticker", help="stock ticker, e.g. AAPL, MSFT, VOD.L")
+    p.add_argument("tickers", nargs="+", help="one or more tickers, e.g. AAPL MSFT VOD.L")
     p.add_argument("--rf", type=float, default=0.042, help="risk-free rate (default 0.042)")
     p.add_argument("--erp", type=float, default=0.055, help="equity risk premium (default 0.055)")
     p.add_argument("--tg", type=float, default=0.025, help="terminal growth (default 0.025)")
     p.add_argument("--years", type=int, default=5, help="forecast years (default 5)")
     p.add_argument("--wacc", type=float, help="use this discount rate instead of CAPM/WACC")
     p.add_argument("--growth", type=float, help="starting growth rate instead of historical")
-    p.add_argument("--base", choices=["latest", "avg3"], default="latest",
-                   help="base FCF: latest year or 3-year average (default latest)")
+    p.add_argument("--base", choices=BASE_METHODS, default="latest",
+                   help="base FCF: latest, avg3 (3-yr average) or conservative (lower of the two)")
+    p.add_argument("--excel", nargs="?", const="", metavar="PATH",
+                   help="save a live Excel model (default path: exports/dcf_<tickers>_<date>.xlsx)")
+    p.add_argument("--detail", action="store_true",
+                   help="with several tickers, also print each full report")
     return p.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     logging.getLogger("yfinance").setLevel(logging.CRITICAL)  # hide Yahoo's raw HTTP noise
-    try:
-        company = fetch_company(args.ticker)
-        valuation = value_company(
-            company,
-            risk_free=args.rf,
-            equity_risk_premium=args.erp,
-            terminal_growth=args.tg,
-            years=args.years,
-            wacc_override=args.wacc,
-            growth_override=args.growth,
-            base=args.base,
-        )
-    except (CompanyDataError, ValueError) as e:
-        print(f"Error: {e}", file=sys.stderr)
+    tickers = list(dict.fromkeys(t.upper() for t in args.tickers))  # de-duplicate, keep order
+    settings = dict(risk_free=args.rf, equity_risk_premium=args.erp,
+                    terminal_growth=args.tg, years=args.years)
+
+    results: list[ScenarioSet] = []
+    failures: dict[str, str] = {}
+    for t in tickers:
+        if len(tickers) > 1:
+            print(f"fetching {t}...", file=sys.stderr)
+        try:
+            company = fetch_company(t)
+            results.append(run_scenarios(
+                company, wacc_override=args.wacc, growth_override=args.growth,
+                base=args.base, **settings,
+            ))
+        except (CompanyDataError, ValueError) as e:
+            failures[t] = str(e)
+
+    if not results:
+        for t, err in failures.items():
+            print(f"Error ({t}): {err}", file=sys.stderr)
         return 1
-    print_report(valuation)
+
+    if len(tickers) == 1 or args.detail:
+        for r in results:
+            print_report(r.base)
+            print_scenarios(r)
+            print_warnings(r.base)
+    if len(tickers) > 1:
+        print_comparison(results, failures)
+
+    if args.excel is not None:
+        from export import default_path, write_workbook  # only needs openpyxl when used
+        name_from = [r.company.ticker for r in results]  # only tickers that made it in
+        path = write_workbook(results, args.excel or default_path(name_from), settings)
+        print(f"Excel model saved: {path.resolve()}")
     return 0
 
 

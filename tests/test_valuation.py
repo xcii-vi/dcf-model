@@ -1,9 +1,9 @@
-"""Offline tests for the full pipeline in main.py (fake company, no internet)."""
+"""Offline tests for the full pipeline in valuation.py (fake company, no internet)."""
 
 import pytest
 
 from data import CompanyData
-from main import choose_base_fcf, value_company
+from valuation import choose_base_fcf, value_company
 
 
 def fake_company(**overrides) -> CompanyData:
@@ -70,3 +70,13 @@ def test_reverse_dcf_reproduces_market_price():
     v2 = value_company(fake_company(price=40.0), wacc_override=0.10,
                        growth_override=v.market_implied_growth)
     assert v2.price_per_share == pytest.approx(40.0, rel=1e-4)
+
+
+def test_choose_base_fcf_conservative_picks_the_lower():
+    assert choose_base_fcf([80, 90, 100, 130], "conservative")[0] == pytest.approx(320 / 3)  # avg < latest
+    assert choose_base_fcf([150, 140, 100], "conservative")[0] == pytest.approx(100)         # latest < avg
+
+
+def test_choose_base_fcf_rejects_unknown_method():
+    with pytest.raises(ValueError):
+        choose_base_fcf([100], "median")
