@@ -134,3 +134,51 @@ def sensitivity_table(
     table.index.name = "discount_rate"
     table.columns.name = "terminal_growth"
     return table
+
+
+# --- Growth assumptions ----------------------------------------------------
+
+
+def historical_cagr(history: list[float]) -> float | None:
+    """Compound annual growth from the first to the last value (oldest -> newest).
+
+    Returns None when CAGR is meaningless: fewer than 2 points, or a
+    negative/zero start or end (you can't compound from a loss).
+    historical_cagr([100, 121]) -> 0.21 ; historical_cagr([100, 110, 121]) -> 0.10
+    """
+    if len(history) < 2 or history[0] <= 0 or history[-1] <= 0:
+        return None
+    years = len(history) - 1
+    return (history[-1] / history[0]) ** (1 / years) - 1
+
+
+def suggest_growth(
+    history: list[float],
+    floor: float = 0.0,
+    cap: float = 0.15,
+    default: float = 0.05,
+) -> tuple[float, str]:
+    """Starting growth rate from history, clamped to [floor, cap].
+
+    Returns (growth, explanation) so the user can see where the number came from.
+    """
+    cagr = historical_cagr(history)
+    if cagr is None:
+        return default, f"history unusable for CAGR -> default {default:.1%}"
+    clamped = min(max(cagr, floor), cap)
+    if clamped != cagr:
+        return clamped, f"historical CAGR {cagr:.1%} clamped to {clamped:.1%}"
+    return cagr, f"historical CAGR {cagr:.1%}"
+
+
+def growth_path(start_growth: float, terminal_growth: float, years: int) -> list[float]:
+    """Fade growth linearly from start_growth toward terminal_growth.
+
+    growth_path(0.11, 0.03, 5) -> [0.11, 0.094, 0.078, 0.062, 0.046]
+    Year 1 uses the full start rate. Each year steps 1/years of the way down,
+    so the forecast lands close to the terminal rate right before it takes over.
+    """
+    if years < 1:
+        raise ValueError(f"Need at least 1 forecast year, got {years}")
+    step = (terminal_growth - start_growth) / years
+    return [start_growth + step * t for t in range(years)]

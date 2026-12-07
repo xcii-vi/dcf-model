@@ -17,9 +17,12 @@ from dcf import (
     discount_factor,
     enterprise_value,
     equity_value,
+    growth_path,
+    historical_cagr,
     present_value,
     project_fcf,
     sensitivity_table,
+    suggest_growth,
     terminal_value,
     value_per_share,
 )
@@ -96,3 +99,31 @@ def test_sensitivity_table():
     # Core DCF intuition: higher discount rate -> lower price
     col = table[0.02]
     assert col[0.08] > col[0.10] > col[0.12]
+
+
+# --- Growth assumptions ---------------------------------------------------
+
+
+def test_historical_cagr():
+    assert historical_cagr([100, 110, 121]) == pytest.approx(0.10)
+
+
+def test_historical_cagr_apple_like():
+    # Apple FCF FY2023 -> FY2026 (in $bn): 99.6 -> 136.1 over 3 years ~ 11%
+    assert historical_cagr([99.6, 108.8, 98.8, 136.1]) == pytest.approx(0.1095, abs=1e-3)
+
+
+@pytest.mark.parametrize("history", [[100], [-50, 100], [100, -20], [0, 100]])
+def test_historical_cagr_undefined_cases(history):
+    assert historical_cagr(history) is None
+
+
+def test_suggest_growth_clamps_high_and_low():
+    assert suggest_growth([100, 200])[0] == pytest.approx(0.15)   # +100%/yr capped
+    assert suggest_growth([100, 80])[0] == pytest.approx(0.0)     # -20%/yr floored
+    assert suggest_growth([-10, 50]) == (0.05, "history unusable for CAGR -> default 5.0%")
+
+
+def test_growth_path_fades_toward_terminal():
+    assert growth_path(0.11, 0.03, 5) == pytest.approx([0.11, 0.094, 0.078, 0.062, 0.046])
+    assert growth_path(0.05, 0.05, 3) == pytest.approx([0.05, 0.05, 0.05])

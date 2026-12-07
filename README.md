@@ -1,0 +1,67 @@
+# DCF Model in Python
+
+A Discounted Cash Flow (DCF) valuation built in Python instead of Excel. It pulls live company data from Yahoo Finance, builds the discount rate with CAPM/WACC, and prints a full valuation with a sensitivity grid.
+
+Every step of the model is a small, tested function (`def`), so changing the discount rate or growth takes one flag instead of a rebuilt spreadsheet.
+
+## Quick start
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+.venv/bin/python main.py AAPL
+```
+
+## Examples
+
+```bash
+python main.py AAPL                       # default assumptions
+python main.py MSFT --base avg3           # smooth a lumpy FCF year with a 3-year average
+python main.py AAPL --wacc 0.09           # test your own discount rate
+python main.py AAPL --tg 0.03 --years 10  # longer forecast, higher terminal growth
+python main.py NVDA --growth 0.15         # override the starting growth rate
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--rf` | risk-free rate | 0.042 |
+| `--erp` | equity risk premium | 0.055 |
+| `--tg` | terminal (perpetual) growth | 0.025 |
+| `--years` | forecast years | 5 |
+| `--wacc` | use this discount rate instead of CAPM/WACC | computed |
+| `--growth` | starting growth rate (fades to `--tg`) | historical FCF CAGR, clamped 0–15% |
+| `--base` | base FCF: `latest` year or `avg3` | latest |
+
+## How the model works
+
+1. **Free cash flow history**: annual FCF from Yahoo (or operating cash flow + capex).
+2. **Growth**: historical CAGR, clamped to 0–15%, fading linearly toward terminal growth.
+3. **Discount rate (WACC)**:
+   - Cost of equity = risk-free rate + beta × equity risk premium (CAPM)
+   - After-tax cost of debt = interest expense / debt × (1 − tax rate)
+   - WACC = E/(E+D) × cost of equity + D/(E+D) × after-tax cost of debt
+4. **Terminal value**: Gordon growth, FCF × (1 + g) / (WACC − g)
+5. **Enterprise value** = PV of forecast FCFs + PV of terminal value
+6. **Equity value** = EV − debt + cash, **÷ shares** = intrinsic value per share
+7. **Sensitivity grid**: value per share across WACC ±2% × terminal growth ±1%
+
+The model prints warnings when the base FCF is negative, when the terminal value is more than 75% of EV, and whenever a data default was used (missing beta, stale interest expense, currency mismatch).
+
+## Project layout
+
+| File | Role |
+|---|---|
+| `dcf.py` | DCF math: projection, discounting, terminal value, sensitivity grid, growth helpers |
+| `wacc.py` | CAPM cost of equity, after-tax cost of debt, WACC |
+| `data.py` | the only file that uses the internet: fetches and cleans Yahoo Finance data |
+| `main.py` | command-line tool and report |
+| `tests/` | 40+ tests based on calculator-checkable examples; all offline |
+
+```bash
+.venv/bin/python -m pytest
+```
+
+## Limitations
+
+A DCF is only as good as its assumptions. Small changes to WACC and terminal growth move the result a lot; the sensitivity grid exists to make that visible. Yahoo data can be missing or stale. This is a learning project, not investment advice.
