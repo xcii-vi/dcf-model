@@ -27,6 +27,8 @@ from dcf import (
     enterprise_value,
     equity_value,
     growth_path,
+    historical_cagr,
+    implied_growth,
     project_fcf,
     sensitivity_table,
     suggest_growth,
@@ -53,6 +55,7 @@ class Valuation:
     price_per_share: float
     upside: float
     grid: pd.DataFrame
+    market_implied_growth: float | None  # reverse DCF; None = unreachable
     warnings: list[str] = field(default_factory=list)
 
 
@@ -122,12 +125,18 @@ def value_company(
         company.total_debt, company.total_cash, company.shares,
     )
 
+    market_g = implied_growth(
+        company.price, base_fcf, rate, terminal_growth, years,
+        company.total_debt, company.total_cash, company.shares,
+    )
+
     return Valuation(
         company=company, base_fcf=base_fcf, base_note=base_note,
         growth_rates=rates, growth_note=growth_note, wacc_parts=wacc_parts,
         rate=rate, terminal_growth=terminal_growth, fcfs=fcfs, ev=ev,
         equity=equity, price_per_share=per_share,
-        upside=per_share / company.price - 1, grid=grid, warnings=warnings,
+        upside=per_share / company.price - 1, grid=grid,
+        market_implied_growth=market_g, warnings=warnings,
     )
 
 
@@ -193,6 +202,20 @@ def print_report(v: Valuation) -> None:
         cells = "".join(f"{x:>10,.2f}" if pd.notna(x) else f"{'n/a':>10}" for x in row)
         print(f"   {mark}{r:>8.2%} {cells}")
     print("   (* = base case row; middle column = base terminal growth)")
+    print(line)
+
+    print("5) REVERSE DCF: what growth is the market price assuming?")
+    hist_g = historical_cagr(c.fcf_history)
+    hist_txt = f"{hist_g:.1%}" if hist_g is not None else "n/a"
+    if v.market_implied_growth is None:
+        print("   Can't solve: no starting growth between -50% and +100% gives today's price")
+        print("   (or base FCF is negative).")
+    else:
+        mg = v.market_implied_growth
+        path = growth_path(mg, v.terminal_growth, len(v.growth_rates))
+        print(f"   At WACC {v.rate:.2%}, the price {c.price:,.2f} implies starting FCF growth of {mg:.1%}")
+        print(f"   fading: {', '.join(f'{g:.1%}' for g in path)} -> {v.terminal_growth:.1%} forever")
+        print(f"   Historical FCF CAGR: {hist_txt}   |   Model used: {v.growth_rates[0]:.1%}")
 
     if v.warnings:
         print(line)

@@ -45,6 +45,14 @@ python main.py NVDA --growth 0.15         # override the starting growth rate
 5. **Enterprise value** = PV of forecast FCFs + PV of terminal value
 6. **Equity value** = EV − debt + cash, **÷ shares** = intrinsic value per share
 7. **Sensitivity grid**: value per share across WACC ±2% × terminal growth ±1%
+8. **Reverse DCF**: solves for the starting growth the current share price implies (bisection search, like Excel's Goal Seek), so you can compare it with history
+
+```
+5) REVERSE DCF: what growth is the market price assuming?
+   At WACC 9.97%, the price 347.64 implies starting FCF growth of 44.6%
+   fading: 44.6%, 36.2%, 27.8%, 19.4%, 10.9% -> 2.5% forever
+   Historical FCF CAGR: 11.0%   |   Model used: 11.0%
+```
 
 The model prints warnings when the base FCF is negative, when the terminal value is more than 75% of EV, and whenever a data default was used (missing beta, stale interest expense, currency mismatch).
 
@@ -52,7 +60,7 @@ The model prints warnings when the base FCF is negative, when the terminal value
 
 | File | Role |
 |---|---|
-| `dcf.py` | DCF math: projection, discounting, terminal value, sensitivity grid, growth helpers |
+| `dcf.py` | DCF math: projection, discounting, terminal value, sensitivity grid, growth helpers, reverse DCF |
 | `wacc.py` | CAPM cost of equity, after-tax cost of debt, WACC |
 | `data.py` | the only file that uses the internet: fetches and cleans Yahoo Finance data |
 | `main.py` | command-line tool and report |

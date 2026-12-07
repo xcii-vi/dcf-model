@@ -61,3 +61,12 @@ def test_high_terminal_value_share_warns():
 def test_rate_not_above_growth_raises():
     with pytest.raises(ValueError):
         value_company(fake_company(), wacc_override=0.02, terminal_growth=0.03)
+
+
+def test_reverse_dcf_reproduces_market_price():
+    """Feeding the market-implied growth back in must give back the share price."""
+    v = value_company(fake_company(price=40.0), wacc_override=0.10)
+    assert v.market_implied_growth is not None
+    v2 = value_company(fake_company(price=40.0), wacc_override=0.10,
+                       growth_override=v.market_implied_growth)
+    assert v2.price_per_share == pytest.approx(40.0, rel=1e-4)

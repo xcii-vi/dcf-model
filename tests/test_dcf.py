@@ -19,6 +19,7 @@ from dcf import (
     equity_value,
     growth_path,
     historical_cagr,
+    implied_growth,
     present_value,
     project_fcf,
     sensitivity_table,
@@ -127,3 +128,26 @@ def test_suggest_growth_clamps_high_and_low():
 def test_growth_path_fades_toward_terminal():
     assert growth_path(0.11, 0.03, 5) == pytest.approx([0.11, 0.094, 0.078, 0.062, 0.046])
     assert growth_path(0.05, 0.05, 3) == pytest.approx([0.05, 0.05, 0.05])
+
+
+# --- Reverse DCF ----------------------------------------------------------
+
+REVERSE_ARGS = dict(base_fcf=100, rate=0.10, terminal_growth=0.02, years=5,
+                    debt=300, cash=100, shares=50)
+
+
+@pytest.mark.parametrize("true_growth", [0.0, 0.08, 0.25, -0.05])
+def test_implied_growth_recovers_the_input(true_growth):
+    """Price a company at a known growth, then solve backwards: same growth."""
+    a = REVERSE_ARGS
+    price = dcf_price(a["base_fcf"], growth_path(true_growth, a["terminal_growth"], a["years"]),
+                      a["rate"], a["terminal_growth"], a["debt"], a["cash"], a["shares"])
+    assert implied_growth(price, **a) == pytest.approx(true_growth, abs=1e-5)
+
+
+def test_implied_growth_unreachable_price_returns_none():
+    assert implied_growth(1_000_000, **REVERSE_ARGS) is None   # needs > +100% growth
+
+
+def test_implied_growth_negative_fcf_returns_none():
+    assert implied_growth(20, **{**REVERSE_ARGS, "base_fcf": -100}) is None

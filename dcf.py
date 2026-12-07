@@ -182,3 +182,45 @@ def growth_path(start_growth: float, terminal_growth: float, years: int) -> list
         raise ValueError(f"Need at least 1 forecast year, got {years}")
     step = (terminal_growth - start_growth) / years
     return [start_growth + step * t for t in range(years)]
+
+
+# --- Reverse DCF -----------------------------------------------------------
+
+
+def implied_growth(
+    target_price: float,
+    base_fcf: float,
+    rate: float,
+    terminal_growth: float,
+    years: int,
+    debt: float,
+    cash: float,
+    shares: float,
+    low: float = -0.50,
+    high: float = 1.00,
+    tolerance: float = 1e-7,
+) -> float | None:
+    """Reverse DCF: the starting growth rate that makes the DCF equal target_price.
+
+    Growth fades from the answer toward terminal_growth (same as growth_path).
+    Uses bisection: price rises with growth, so keep halving the [low, high]
+    range until it is tighter than `tolerance` (like Excel's Goal Seek).
+    Returns None if no growth in [low, high] reaches the price, or if
+    base_fcf <= 0 (growth then makes the value MORE negative, so the search fails).
+    """
+    if base_fcf <= 0:
+        return None
+
+    def price_at(g: float) -> float:
+        path = growth_path(g, terminal_growth, years)
+        return dcf_price(base_fcf, path, rate, terminal_growth, debt, cash, shares)
+
+    if not price_at(low) <= target_price <= price_at(high):
+        return None
+    while high - low > tolerance:
+        mid = (low + high) / 2
+        if price_at(mid) < target_price:
+            low = mid   # price too low -> need more growth
+        else:
+            high = mid  # price too high -> need less growth
+    return (low + high) / 2
