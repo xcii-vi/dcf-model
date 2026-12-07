@@ -12,6 +12,7 @@ Units on company sheets: $ billions, except per-share values.
 from __future__ import annotations
 
 import datetime as dt
+import io
 import re
 from pathlib import Path
 
@@ -253,14 +254,26 @@ def _write_company(ws: Worksheet, r: ScenarioSet) -> None:
 # --- public ----------------------------------------------------------------------
 
 
-def write_workbook(results: list[ScenarioSet], path: str | Path, settings: dict) -> Path:
-    """Write the Summary sheet + one model sheet per company. Returns the path."""
-    path = Path(path)
+def build_workbook(results: list[ScenarioSet], settings: dict) -> Workbook:
+    """Build the Summary sheet + one model sheet per company, in memory."""
     wb = Workbook()
     _write_summary(wb.active, results, settings)
     wb.active.title = "Summary"
     for r in results:
         _write_company(wb.create_sheet(_safe(r.company.ticker)), r)
+    return wb
+
+
+def workbook_bytes(results: list[ScenarioSet], settings: dict) -> bytes:
+    """The .xlsx file as bytes (for web downloads, nothing saved to disk)."""
+    buffer = io.BytesIO()
+    build_workbook(results, settings).save(buffer)
+    return buffer.getvalue()
+
+
+def write_workbook(results: list[ScenarioSet], path: str | Path, settings: dict) -> Path:
+    """Save the workbook to a file. Returns the path."""
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(path)
+    build_workbook(results, settings).save(path)
     return path

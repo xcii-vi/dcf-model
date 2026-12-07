@@ -8,10 +8,29 @@ Every step of the model is a small, tested function (`def`), so changing the dis
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements-dev.txt   # app + test tools
 
-.venv/bin/python main.py AAPL
+.venv/bin/python main.py AAPL                    # command line
+.venv/bin/uvicorn app:app --port 8010            # website -> http://127.0.0.1:8010
 ```
+
+## Website
+
+`app.py` (FastAPI) wraps the same functions in a small web API, and `frontend/` is a dependency-free site (HTML, CSS, vanilla JS, hand-drawn SVG charts):
+
+- Ticker chips (up to 5), live assumptions that re-value as you type (data is cached for 15 minutes), shareable URLs
+- Comparison "football field" (bear → bull range, weighted value, today's price), ranked table
+- Per company: value tiles, scenarios, FCF projection chart + table, EV → equity bridge, WACC build-up, sensitivity heatmap, reverse DCF, data notes
+- One-click download of the live Excel model
+- Light and dark mode, reduced-motion support, works on mobile
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/value?tickers=AAPL,MSFT&rf=&erp=&tg=&years=&wacc=&growth=&base=` | JSON valuation (rates as decimals) |
+| `GET /api/excel?...same...` | `.xlsx` download |
+| `GET /api/docs` | interactive API docs |
+
+**Deploying to Vercel:** `pyproject.toml` points Vercel at `app:app`; `app.frontend()` serves `frontend/` (promoted to Vercel's CDN on deploy). Import the GitHub repo in Vercel and every push redeploys. Note that Yahoo Finance can rate-limit cloud servers, so the first deploy is also a test of the data source.
 
 ## Examples
 
@@ -88,7 +107,9 @@ The model prints warnings when the base FCF is negative, when the terminal value
 | `scenarios.py` | bear / base / bull rules and probability-weighted value |
 | `export.py` | live Excel workbook (openpyxl) |
 | `main.py` | command-line tool: single report or multi-ticker comparison |
-| `tests/` | 60+ tests based on calculator-checkable examples; all offline |
+| `app.py` | web API (FastAPI) + serves the website |
+| `frontend/` | the website: `index.html`, `styles.css`, `app.js` |
+| `tests/` | 70+ tests based on calculator-checkable examples; all offline |
 
 ```bash
 .venv/bin/python -m pytest

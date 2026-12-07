@@ -1,0 +1,12 @@
+[project]
+name = "dcf-model"
+version = "0.1.0"
+description = "DCF valuation with live data, scenarios, reverse DCF and a live Excel export"
+requires-python = ">=3.12"
+
+# Tell Vercel the web app lives in app.py (main.py is the command-line tool)
+[tool.vercel]
+entrypoint = "app:app"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intrinsic: DCF valuation with live data</title>
+  <meta name="description" content="Value any listed company with a discounted cash flow model: live financials, CAPM discount rate, bull/base/bear scenarios, reverse DCF and a live Excel export.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232a62f5'/%3E%3Cpath d='M9 21l5-6 4 3 5-8' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="/" aria-label="Intrinsic home">
+        <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 21l5-6 4 3 5-8" fill="none" style="stroke:var(--surface)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Intrinsic</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#how">How it works</a>
+        <a href="https://github.com/xcii-vi/dcf-model" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-bg" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="hero-inner">
+        <p class="eyebrow">Discounted cash flow · live financials</p>
+        <h1>What is a company <span class="grad">really</span> worth?</h1>
+        <p class="lede">Value any listed company in seconds. A CAPM discount rate, bull, base and bear scenarios, a reverse DCF and a live Excel model, all built from real filings.</p>
+
+        <form id="search" class="search" autocomplete="off">
+          <div class="ticker-field" id="tickerField">
+            <div class="chips" id="chips"></div>
+            <input id="tickerInput" type="text" spellcheck="false" autocapitalize="characters"
+                   placeholder="Add tickers: AAPL, MSFT, VOD.L" aria-label="Tickers, up to five">
+          </div>
+          <button type="submit" class="btn btn-primary" id="goBtn">
+            <span class="btn-label">Value</span>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </form>
+
+        <div class="examples">
+          <span>Try</span>
+          <button type="button" data-tickers="AAPL">Apple</button>
+          <button type="button" data-tickers="AAPL MSFT GOOGL NVDA">Big tech</button>
+          <button type="button" data-tickers="KO PEP">Coca-Cola vs Pepsi</button>
+          <button type="button" data-tickers="JNJ PFE MRK">Pharma</button>
+        </div>
+
+        <details class="assumptions" id="assumptions">
+          <summary>
+            <span>Assumptions</span>
+            <span class="summary-hint" id="assumptionSummary"></span>
+            <svg class="chev" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 5.5L7 9l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </summary>
+          <div class="assumption-grid">
+            <label class="field">
+              <span class="field-label">Risk-free rate</span>
+              <span class="input-wrap"><input type="number" step="0.1" id="rf" value="4.2"><em>%</em></span>
+              <span class="field-hint">10-year government bond yield</span>
+            </label>
+            <label class="field">
+              <span class="field-label">Equity risk premium</span>
+              <span class="input-wrap"><input type="number" step="0.1" id="erp" value="5.5"><em>%</em></span>
+              <span class="field-hint">Extra return for owning stocks</span>
+            </label>
+            <label class="field">
+              <span class="field-label">Terminal growth</span>
+              <span class="input-wrap"><input type="number" step="0.1" id="tg" value="2.5"><em>%</em></span>
+              <span class="field-hint">Growth forever after the forecast</span>
+            </label>
+            <label class="field">
+              <span class="field-label">WACC override</span>
+              <span class="input-wrap"><input type="number" step="0.1" id="wacc" placeholder="Auto"><em>%</em></span>
+              <span class="field-hint">Blank = built from CAPM</span>
+            </label>
+            <label class="field">
+              <span class="field-label">Starting growth</span>
+              <span class="input-wrap"><input type="number" step="0.5" id="growth" placeholder="Auto"><em>%</em></span>
+              <span class="field-hint">Blank = from FCF history</span>
+            </label>
+            <div class="field">
+              <span class="field-label" id="yearsLabel">Forecast years</span>
+              <div class="segmented" role="radiogroup" aria-labelledby="yearsLabel" data-name="years">
+                <button type="button" role="radio" data-value="5" aria-checked="true">5</button>
+                <button type="button" role="radio" data-value="7" aria-checked="false">7</button>
+                <button type="button" role="radio" data-value="10" aria-checked="false">10</button>
+              </div>
+            </div>
+            <div class="field field-wide">
+              <span class="field-label" id="baseLabel">Starting free cash flow</span>
+              <div class="segmented" role="radiogroup" aria-labelledby="baseLabel" data-name="base">
+                <button type="button" role="radio" data-value="latest" aria-checked="true">Latest year</button>
+                <button type="button" role="radio" data-value="avg3" aria-checked="false">3-year average</button>
+                <button type="button" role="radio" data-value="conservative" aria-checked="false">Conservative</button>
+              </div>
+            </div>
+            <div class="field field-actions">
+              <button type="button" class="btn btn-ghost" id="resetBtn">Reset to defaults</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section id="status" class="status" aria-live="polite"></section>
+    <section id="results" class="results" hidden></section>
+
+    <section id="how" class="how">
+      <div class="section-inner">
+        <p class="eyebrow">How it works</p>
+        <h2>The same model an analyst builds, done in code.</h2>
+        <div class="how-grid">
+          <article class="how-card">
+            <span class="step">1</span>
+            <h3>Live financials</h3>
+            <p>Free cash flow history, debt, cash, shares and beta come straight from the latest annual filings. Every default or gap is written out, never hidden.</p>
+          </article>
+          <article class="how-card">
+            <span class="step">2</span>
+            <h3>A discount rate you can defend</h3>
+            <p>Cost of equity from CAPM, after-tax cost of debt, weighted by market values into the WACC. Override it whenever you disagree.</p>
+          </article>
+          <article class="how-card">
+            <span class="step">3</span>
+            <h3>Scenarios, not a single number</h3>
+            <p>Bear, base and bull cases with evidence-based shifts, blended 25 / 50 / 25 into a probability-weighted value.</p>
+          </article>
+          <article class="how-card">
+            <span class="step">4</span>
+            <h3>Reverse DCF</h3>
+            <p>Flip the question: what growth is today's share price already assuming? Then decide whether you believe it.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="section-inner footer-inner">
+      <span>Built in Python with FastAPI. Data from Yahoo Finance.</span>
+      <span>A learning project, not investment advice.</span>
+    </div>
+  </footer>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+</body>
+</html>
