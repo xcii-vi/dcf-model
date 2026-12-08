@@ -3,6 +3,14 @@ name = "dcf-model"
 version = "0.1.0"
 description = "DCF valuation with live data, scenarios, reverse DCF and a live Excel export"
 requires-python = ">=3.12"
+# Keep in sync with requirements.txt (Vercel may read either file)
+dependencies = [
+    "yfinance>=1.8",
+    "pandas>=3.1",
+    "openpyxl>=3.1",
+    "fastapi>=0.165",
+    "uvicorn>=0.56",
+]
 
 # Tell Vercel the web app lives in app.py (main.py is the command-line tool)
 [tool.vercel]
