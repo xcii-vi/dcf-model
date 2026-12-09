@@ -19,6 +19,7 @@ import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import Response
@@ -189,4 +190,5 @@ def excel(params: tuple = Depends(_params)):
 
 
 # The website. API routes above always win over these files.
-app.frontend("/", directory="frontend")
+# Absolute path: works no matter which folder the server starts in (Vercel!)
+app.frontend("/", directory=Path(__file__).resolve().parent / "frontend")

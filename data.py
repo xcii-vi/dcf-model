@@ -12,6 +12,7 @@ Nothing is filled in silently.
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -184,6 +185,9 @@ def build_company(
 def fetch_company(ticker: str) -> CompanyData:
     """Download a company's data from Yahoo Finance and clean it."""
     import yfinance as yf  # imported here so offline tests never need it
+
+    if os.environ.get("VERCEL"):  # serverless: only /tmp is writable
+        yf.set_tz_cache_location("/tmp/py-yfinance")
 
     t = yf.Ticker(ticker)
     try:

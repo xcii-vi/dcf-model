@@ -70,3 +70,16 @@ def test_excel_download(client):
     assert "attachment" in r.headers["content-disposition"]
     wb = load_workbook(io.BytesIO(r.content))
     assert wb.sheetnames == ["Summary", "AAA", "BBB"]
+
+
+def test_app_loads_from_any_working_directory(tmp_path):
+    """Vercel may start the server from another folder: the app must still find frontend/."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    project = Path(__file__).resolve().parent.parent
+    code = f"import sys; sys.path.insert(0, {str(project)!r}); import app; print('loaded')"
+    result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr[-500:]
+    assert "loaded" in result.stdout
