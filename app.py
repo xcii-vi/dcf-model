@@ -135,6 +135,7 @@ def to_json(s: ScenarioSet) -> dict:
         "weighted_value": s.weighted_value,
         "weighted_upside": s.weighted_upside,
         "warnings": v.warnings,
+        "sources": c.sources,
     }
 
 

@@ -1,6 +1,6 @@
 # DCF Model in Python
 
-A Discounted Cash Flow (DCF) valuation built in Python instead of Excel. It pulls live company data from Yahoo Finance, builds the discount rate with CAPM/WACC, runs bull/base/bear scenarios, compares several companies side by side, and exports a **live Excel model** (real formulas, not pasted values).
+A Discounted Cash Flow (DCF) valuation built in Python instead of Excel. It pulls official financials from the SEC's EDGAR API (prices from Yahoo Finance), builds the discount rate with CAPM/WACC, runs bull/base/bear scenarios, compares several companies side by side, and exports a **live Excel model** (real formulas, not pasted values).
 
 Every step of the model is a small, tested function (`def`), so changing the discount rate or growth takes one flag instead of a rebuilt spreadsheet.
 
@@ -13,6 +13,18 @@ python3 -m venv .venv
 .venv/bin/python main.py AAPL                    # command line
 .venv/bin/uvicorn app:app --port 8010            # website -> http://127.0.0.1:8010
 ```
+
+## Data: official SEC filings first
+
+US companies' cash flow, capex, debt, cash, shares, tax and interest come straight from their 10-K/10-Q filings via the SEC's free EDGAR API (`sec.py`). Price and beta come from Yahoo Finance, which is also the fallback for companies the SEC doesn't cover (e.g. `VOD.L`). Every result lists the source of each number.
+
+The SEC requires every app to identify itself, so set one setting before running:
+
+```bash
+cp .env.example .env    # then edit: SEC_USER_AGENT="Your Name your.email@example.com"
+```
+
+On Vercel, add the same `SEC_USER_AGENT` under Project → Settings → Environment Variables. `.env` is git-ignored; without it the model still runs on Yahoo data and says so.
 
 ## Website
 
@@ -59,7 +71,7 @@ python main.py NVDA --growth 0.15         # override the starting growth rate
 
 ## How the model works
 
-1. **Free cash flow history**: annual FCF from Yahoo (or operating cash flow + capex).
+1. **Free cash flow history**: operating cash flow − capex from the last four 10-K filings (Yahoo as fallback).
 2. **Growth**: historical CAGR, clamped to 0–15%, fading linearly toward terminal growth.
 3. **Discount rate (WACC)**:
    - Cost of equity = risk-free rate + beta × equity risk premium (CAPM)
@@ -102,7 +114,8 @@ The model prints warnings when the base FCF is negative, when the terminal value
 |---|---|
 | `dcf.py` | DCF math: projection, discounting, terminal value, sensitivity grid, growth helpers, reverse DCF |
 | `wacc.py` | CAPM cost of equity, after-tax cost of debt, WACC |
-| `data.py` | the only file that uses the internet: fetches and cleans Yahoo Finance data |
+| `sec.py` | official financials from SEC EDGAR (10-K/10-Q XBRL facts) |
+| `data.py` | combines SEC + Yahoo into one clean company record, labelling every source |
 | `valuation.py` | the valuation brain: one company + assumptions → full result (no printing, no internet) |
 | `scenarios.py` | bear / base / bull rules and probability-weighted value |
 | `export.py` | live Excel workbook (openpyxl) |
@@ -117,4 +130,4 @@ The model prints warnings when the base FCF is negative, when the terminal value
 
 ## Limitations
 
-A DCF is only as good as its assumptions. Small changes to WACC and terminal growth move the result a lot; the sensitivity grid exists to make that visible. Yahoo data can be missing or stale. This is a learning project, not investment advice.
+A DCF is only as good as its assumptions. Small changes to WACC and terminal growth move the result a lot; the sensitivity grid exists to make that visible. Filed data can be restated, and companies label line items differently; the data-sources list shows exactly what was used. This is a learning project, not investment advice.

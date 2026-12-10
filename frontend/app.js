@@ -509,7 +509,7 @@ function renderCompany() {
       scenariosCard(r), projectionCard(r),
       bridgeCard(r), waccCard(r),
       sensitivityCard(r), reverseCard(r),
-      r.warnings.length ? notesCard(r) : null));
+      notesCard(r)));
 }
 
 function tile(label, value, sub) {
@@ -676,10 +676,16 @@ function reverseCard(r) {
 }
 
 function notesCard(r) {
+  const sources = Object.entries(r.sources || {});
+  const official = (r.sources?.["Free cash flow"] || "").startsWith("SEC");
   return h("div", { class: "card" },
-    h("h3", {}, "Data notes"),
-    h("p", { class: "sub" }, "Where the model had to fill a gap or wants you to look twice."),
-    h("ul", { class: "notes" }, ...r.warnings.map((w) => h("li", {}, icon("alert"), h("span", {}, w)))));
+    h("h3", {}, "Data sources"),
+    h("p", { class: "sub" }, official
+      ? "Financials are the official figures from the company's SEC filings."
+      : "Financials from Yahoo Finance (the SEC only covers US-listed filers)."),
+    h("dl", { class: "sources" }, ...sources.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
+    r.warnings.length ? h("h4", { class: "notes-title" }, "Notes") : null,
+    r.warnings.length ? h("ul", { class: "notes" }, ...r.warnings.map((w) => h("li", {}, icon("alert"), h("span", {}, w)))) : null);
 }
 
 /* ------------------------------------------------------------------ wiring */

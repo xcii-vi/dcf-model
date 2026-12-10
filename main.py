@@ -121,6 +121,11 @@ def print_scenarios(s: ScenarioSet) -> None:
 
 
 def print_warnings(v: Valuation) -> None:
+    if v.company.sources:
+        print(LINE)
+        print("DATA SOURCES")
+        for item, src in v.company.sources.items():
+            print(f"   {item:<16} {src}")
     if v.warnings:
         print(LINE)
         print("WARNINGS / DATA NOTES")

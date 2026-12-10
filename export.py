@@ -239,6 +239,13 @@ def _write_company(ws: Worksheet, r: ScenarioSet) -> None:
     _put(ws, 50, 1, "Free cash flow")
 
     row = 52
+    if c.sources:
+        _section(ws, row, "DATA SOURCES")
+        for item, src in c.sources.items():
+            row += 1
+            _put(ws, row, 1, item, font=BOLD)
+            _put(ws, row, 2, src)
+        row += 2
     if v.warnings:
         _section(ws, row, "WARNINGS / DATA NOTES")
         for w in v.warnings:

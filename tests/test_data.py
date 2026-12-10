@@ -85,3 +85,20 @@ def test_stale_interest_expense_is_flagged():
     c = build_company("fake", GOOD_INFO, GOOD_CASHFLOW, fin)
     assert c.pre_tax_cost_of_debt == pytest.approx(0.04)
     assert any("2023-09-30" in n and "stale" in n for n in c.notes)
+
+
+def test_sec_figures_win_and_sources_are_labelled():
+    from sec import SecFinancials
+
+    sec = SecFinancials(
+        cik=1, name="Fake Corp", fcf_history=[100.0, 120.0], fcf_years=["2025-09-30", "2026-09-30"],
+        cash=500.0, debt=2_000.0, balance_date="2026-09-30", shares=90.0, shares_date="2026-10-20",
+        tax_rate=0.18, interest_expense=100.0, interest_year="2026-09-30")
+    c = build_company("fake", GOOD_INFO, sec=sec)     # no Yahoo statements needed
+    assert c.fcf_history == [100, 120]
+    assert (c.total_debt, c.total_cash, c.shares) == (2_000, 500, 90)
+    assert c.tax_rate == 0.18
+    assert c.pre_tax_cost_of_debt == pytest.approx(0.05)   # 100 / 2000
+    assert c.price == 50 and c.beta == 1.2                  # still from Yahoo
+    assert c.sources["Free cash flow"].startswith("SEC")
+    assert c.sources["Share price"] == "Yahoo Finance"
