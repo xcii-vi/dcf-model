@@ -118,17 +118,20 @@ def sensitivity_table(
     debt: float,
     cash: float,
     shares: float,
+    min_spread: float = 0.0,
 ) -> pd.DataFrame:
     """Price per share for every (discount rate, terminal growth) pair.
 
     This is the Python version of Excel's Data Table. Rows are discount rates
     and columns are terminal growth rates. A cell is NaN (blank) when
-    rate <= growth, because the model is undefined there.
+    rate <= growth, because the model is undefined there, or when rate - growth
+    is below min_spread, where TV = FCF / (rate - g) explodes into a
+    meaningless number.
     """
     table = pd.DataFrame(index=rates, columns=terminal_growths, dtype=float)
     for r in rates:
         for g in terminal_growths:
-            if r <= g:
+            if r <= g or r - g < min_spread - 1e-12:
                 continue  # stays NaN
             table.loc[r, g] = dcf_price(base_fcf, growth_rates, r, g, debt, cash, shares)
     table.index.name = "discount_rate"

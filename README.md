@@ -1,5 +1,7 @@
 # DCF Model in Python
 
+**Live demo: [dcf-model-iota.vercel.app](https://dcf-model-iota.vercel.app)**
+
 A Discounted Cash Flow (DCF) valuation built in Python instead of Excel. It pulls official financials from the SEC's EDGAR API (prices from Yahoo Finance), builds the discount rate with CAPM/WACC, runs bull/base/bear scenarios, compares several companies side by side, and exports a **live Excel model** (real formulas, not pasted values).
 
 Every step of the model is a small, tested function (`def`), so changing the discount rate or growth takes one flag instead of a rebuilt spreadsheet.
@@ -74,13 +76,14 @@ python main.py NVDA --growth 0.15         # override the starting growth rate
 1. **Free cash flow history**: operating cash flow − capex from the last four 10-K filings (Yahoo as fallback).
 2. **Growth**: historical CAGR, clamped to 0–15%, fading linearly toward terminal growth.
 3. **Discount rate (WACC)**:
-   - Cost of equity = risk-free rate + beta × equity risk premium (CAPM)
-   - After-tax cost of debt = interest expense / debt × (1 − tax rate)
+   - Cost of equity = risk-free rate + beta × equity risk premium (CAPM), using an **adjusted beta** (⅔ × measured beta + ⅓ × 1.0, the Blume adjustment Bloomberg uses), because measured betas are noisy and drift toward the market's 1.0
+   - Pre-tax cost of debt = interest expense / debt, but **never below the risk-free rate** (old, cheap bonds understate what new borrowing costs)
+   - After-tax cost of debt = pre-tax cost of debt × (1 − tax rate)
    - WACC = E/(E+D) × cost of equity + D/(E+D) × after-tax cost of debt
 4. **Terminal value**: Gordon growth, FCF × (1 + g) / (WACC − g)
 5. **Enterprise value** = PV of forecast FCFs + PV of terminal value
 6. **Equity value** = EV − debt + cash, **÷ shares** = intrinsic value per share
-7. **Sensitivity grid**: value per share across WACC ±2% × terminal growth ±1%
+7. **Sensitivity grid**: value per share across WACC ±2% × terminal growth ±1%; cells where WACC is within 1 point of growth are marked n/m (not meaningful), because terminal value = FCF / (WACC − g) explodes there
 8. **Reverse DCF**: solves for the starting growth the current share price implies (bisection search, like Excel's Goal Seek), so you can compare it with history
 
 ```
@@ -102,9 +105,11 @@ python main.py NVDA --growth 0.15         # override the starting growth rate
 ## Excel export
 
 `--excel` writes a Summary sheet (one row per company, ranked, ticker links to its sheet) and one model sheet per company:
-- **Yellow cells are inputs** (base FCF, WACC, terminal growth, debt, cash, shares, yearly growth). Change one and the projection, terminal value, EV, equity, value per share and upside **recalculate in Excel**.
+- **Yellow cells are inputs** (base FCF, terminal growth, debt, cash, shares, yearly growth). Change one and the projection, terminal value, EV, equity, value per share and upside **recalculate in Excel**.
+- **WACC build-up** as live formulas: risk-free rate, raw beta → adjusted beta, ERP → CAPM cost of equity; interest / debt → cost of debt (floored at risk-free) → after-tax; market-value weights → WACC. Change beta and the whole model moves.
+- **Live sensitivity grid**: every cell re-runs the DCF with its own WACC and terminal growth, and the grid re-centres when you change the WACC or growth inputs
 - Scenario table with a live `SUMPRODUCT` probability-weighted value
-- Sensitivity grid as a red→green heatmap, reverse DCF, FCF history, data notes
+- Red→green heatmap, reverse DCF, FCF history, data sources and notes
 
 The model prints warnings when the base FCF is negative, when the terminal value is more than 75% of EV, and whenever a data default was used (missing beta, stale interest expense, currency mismatch).
 
@@ -122,7 +127,7 @@ The model prints warnings when the base FCF is negative, when the terminal value
 | `main.py` | command-line tool: single report or multi-ticker comparison |
 | `app.py` | web API (FastAPI) + serves the website |
 | `frontend/` | the website: `index.html`, `styles.css`, `app.js` |
-| `tests/` | 70+ tests based on calculator-checkable examples; all offline |
+| `tests/` | 87 tests based on calculator-checkable examples; all offline |
 
 ```bash
 .venv/bin/python -m pytest

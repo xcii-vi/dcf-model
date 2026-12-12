@@ -22,9 +22,12 @@ from dcf import (
     suggest_growth,
     value_per_share,
 )
-from wacc import build_wacc
+from wacc import adjusted_beta, build_wacc
 
 TV_SHARE_WARNING = 0.75
+GRID_MIN_SPREAD = 0.01  # sensitivity cells need WACC at least 1 pt above g
+GRID_RATE_STEPS = (-0.02, -0.01, 0.0, 0.01, 0.02)    # WACC rows around the base
+GRID_G_STEPS = (-0.01, -0.005, 0.0, 0.005, 0.01)     # terminal-growth columns
 BASE_METHODS = ("latest", "avg3", "conservative")
 
 
@@ -98,15 +101,28 @@ def value_company(
     if wacc_override is not None:
         wacc_parts, rate = None, wacc_override
     else:
+        beta = adjusted_beta(company.beta)
+        # New borrowing never costs less than the government pays; old cheap
+        # bonds (interest / debt) can understate today's cost of debt.
+        kd = max(company.pre_tax_cost_of_debt, risk_free)
+        if kd > company.pre_tax_cost_of_debt:
+            warnings.append(
+                f"Interest / debt is only {company.pre_tax_cost_of_debt:.2%} (older, cheaper bonds) "
+                f"-> cost of debt raised to the risk-free rate, {risk_free:.2%}."
+            )
         wacc_parts = build_wacc(
             risk_free=risk_free,
-            beta=company.beta,
+            beta=beta,
             equity_risk_premium=equity_risk_premium,
-            pre_tax_cost_of_debt=company.pre_tax_cost_of_debt,
+            pre_tax_cost_of_debt=kd,
             tax_rate=company.tax_rate,
             equity_value=company.market_cap,
             debt_value=company.total_debt,
         )
+        wacc_parts.update(risk_free=risk_free, equity_risk_premium=equity_risk_premium,
+                          raw_beta=company.beta, beta=beta,
+                          interest_over_debt=company.pre_tax_cost_of_debt,
+                          pre_tax_cost_of_debt=kd, tax_rate=company.tax_rate)
         rate = wacc_parts["wacc"]
 
     fcfs = project_fcf(base_fcf, rates)
@@ -120,11 +136,13 @@ def value_company(
             f"depends mostly on what happens after year {years}."
         )
 
-    grid_rates = [rate + d for d in (-0.02, -0.01, 0.0, 0.01, 0.02)]  # exact, so the middle row = base case
-    grid_growths = [round(terminal_growth + d, 4) for d in (-0.01, -0.005, 0.0, 0.005, 0.01)]
+    grid_rates = [rate + d for d in GRID_RATE_STEPS]  # exact, so the middle row = base case
+    grid_growths = [round(terminal_growth + d, 4) for d in GRID_G_STEPS]
     grid = sensitivity_table(
         base_fcf, rates, grid_rates, grid_growths,
         company.total_debt, company.total_cash, company.shares,
+        # blank cells within 1 pt of g, but never the base case itself
+        min_spread=min(GRID_MIN_SPREAD, rate - terminal_growth),
     )
 
     market_g = implied_growth(

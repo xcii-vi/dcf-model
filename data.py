@@ -57,6 +57,13 @@ class CompanyData:
 # --- helpers ---------------------------------------------------------------
 
 
+def fiscal_year_label(end_date: str) -> str:
+    """'2025-12-28' -> '2025'. A 52/53-week year that ends in the first week of
+    January belongs to the year before: JNJ's fiscal 2022 ended 2023-01-01."""
+    year, month, day = int(end_date[:4]), int(end_date[5:7] or 0), int(end_date[8:10] or 0)
+    return str(year - 1 if month == 1 and day <= 7 else year)
+
+
 def _is_number(x) -> bool:
     return x is not None and isinstance(x, (int, float)) and not math.isnan(x)
 
@@ -125,7 +132,7 @@ def build_company(
     # Free cash flow history
     if sec:
         fcf_values, fcf_years = sec.fcf_history, sec.fcf_years
-        sources["Free cash flow"] = (f"SEC 10-K filings, FY {fcf_years[0][:4]}–{fcf_years[-1][:4]} "
+        sources["Free cash flow"] = (f"SEC 10-K filings, FY {fiscal_year_label(fcf_years[0])}–{fiscal_year_label(fcf_years[-1])} "
                                      f"(operating cash flow − capex)")
     else:
         fcf = _yahoo_fcf(cashflow, notes)

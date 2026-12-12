@@ -7,6 +7,18 @@ Rates are decimals: 4% = 0.04.
 from __future__ import annotations
 
 
+BLUME_WEIGHT = 2 / 3  # weight on the measured beta; the rest goes to the market's 1.0
+
+
+def adjusted_beta(raw_beta: float) -> float:
+    """Blume adjustment (what Bloomberg shows): measured betas drift toward 1.0.
+
+    adjusted_beta(0.4) -> 2/3 * 0.4 + 1/3 * 1.0 = 0.6
+    adjusted_beta(1.9) -> 2/3 * 1.9 + 1/3 * 1.0 = 1.6
+    """
+    return BLUME_WEIGHT * raw_beta + (1 - BLUME_WEIGHT) * 1.0
+
+
 def cost_of_equity(risk_free: float, beta: float, equity_risk_premium: float) -> float:
     """CAPM: the return shareholders demand for owning this stock.
 

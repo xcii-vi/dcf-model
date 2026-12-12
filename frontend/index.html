@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Intrinsic: DCF valuation with live data</title>
-  <meta name="description" content="Value any listed company with a discounted cash flow model: live financials, CAPM discount rate, bull/base/bear scenarios, reverse DCF and a live Excel export.">
+  <meta name="description" content="Value any listed company with a discounted cash flow model: official SEC filings, CAPM discount rate, bull/base/bear scenarios, reverse DCF and a live Excel export.">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232a62f5'/%3E%3Cpath d='M9 21l5-6 4 3 5-8' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
@@ -28,7 +28,7 @@
     <section class="hero">
       <div class="hero-bg" aria-hidden="true"><span></span><span></span><span></span></div>
       <div class="hero-inner">
-        <p class="eyebrow">Discounted cash flow · live financials</p>
+        <p class="eyebrow">Discounted cash flow · official SEC filings</p>
         <h1>What is a company <span class="grad">really</span> worth?</h1>
         <p class="lede">Value any listed company in seconds. A CAPM discount rate, bull, base and bear scenarios, a reverse DCF and a live Excel model, all built from real filings.</p>
 
@@ -118,13 +118,13 @@
         <div class="how-grid">
           <article class="how-card">
             <span class="step">1</span>
-            <h3>Live financials</h3>
-            <p>Free cash flow history, debt, cash, shares and beta come straight from the latest annual filings. Every default or gap is written out, never hidden.</p>
+            <h3>Official filings</h3>
+            <p>Free cash flow, debt, cash, shares, tax and interest come straight from each company's 10-K and 10-Q filings with the SEC. Price and beta come from the market. Every source, default or gap is written out, never hidden.</p>
           </article>
           <article class="how-card">
             <span class="step">2</span>
             <h3>A discount rate you can defend</h3>
-            <p>Cost of equity from CAPM, after-tax cost of debt, weighted by market values into the WACC. Override it whenever you disagree.</p>
+            <p>Cost of equity from CAPM with an adjusted beta, an after-tax cost of debt that never drops below the risk-free rate, weighted by market values into the WACC. Override it whenever you disagree.</p>
           </article>
           <article class="how-card">
             <span class="step">3</span>
@@ -143,7 +143,7 @@
 
   <footer class="footer">
     <div class="section-inner footer-inner">
-      <span>Built in Python with FastAPI. Data from Yahoo Finance.</span>
+      <span>Built in Python with FastAPI. Financials from SEC EDGAR filings; price and beta from Yahoo Finance.</span>
       <span>A learning project, not investment advice.</span>
     </div>
   </footer>

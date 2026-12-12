@@ -353,7 +353,7 @@ async function run({ keepFrame = false } = {}) {
   const btn = $("#goBtn"), results = $("#results"), status = $("#status");
   btn.setAttribute("aria-busy", "true");
   if (keepFrame && !results.hidden) results.classList.add("refreshing");
-  else status.replaceChildren(notice("loading", `Fetching live financials for ${state.tickers.join(", ")}`,
+  else status.replaceChildren(notice("loading", `Fetching SEC filings and prices for ${state.tickers.join(", ")}`,
     "First load downloads the latest annual filings; changes after that are instant.", true));
 
   try {
@@ -500,7 +500,7 @@ function renderCompany() {
       verdictPill(r.weighted_upside),
       h("div", { class: "t-sub" }, `Price today ${money(r.price, cur)}`)),
     tile("Base case", money(b.value_per_share, cur), pct(b.upside, 1, true) + " vs price"),
-    tile("Discount rate (WACC)", pct(b.wacc, 2), b.wacc_parts ? `Cost of equity ${pct(b.wacc_parts.cost_of_equity, 2)} · beta ${nf(r.beta, 2)}` : "Your override"),
+    tile("Discount rate (WACC)", pct(b.wacc, 2), b.wacc_parts ? `Cost of equity ${pct(b.wacc_parts.cost_of_equity, 2)} · beta ${nf(b.wacc_parts.beta, 2)}` : "Your override"),
     tile("Implied growth", pct(b.market_implied_growth), `Priced in today, vs ${pct(r.historical_cagr)} historical`),
     tile("Terminal value share", pct(b.ev.tv_share, 0), "of enterprise value"));
 
@@ -606,10 +606,13 @@ function waccCard(r) {
   const s0 = state.data.settings;
   const items = w ? [
     li("Risk-free rate", pct(s0.risk_free, 2)),
-    li("Beta", nf(r.beta, 2), null, "How much the stock moves with the market"),
+    li("Beta (raw → adjusted)", `${nf(w.raw_beta, 2)} → ${nf(w.beta, 2)}`, null, "Measured beta pulled ⅓ toward the market's 1.0, as Bloomberg does"),
     li("Equity risk premium", pct(s0.equity_risk_premium, 2)),
     li("Cost of equity (CAPM)", pct(w.cost_of_equity, 2), "total", "Risk-free + beta × premium"),
-    li("Pre-tax cost of debt", pct(r.pre_tax_cost_of_debt, 2)),
+    li("Pre-tax cost of debt", pct(w.pre_tax_cost_of_debt, 2), null,
+      w.pre_tax_cost_of_debt > w.interest_over_debt + 1e-9
+        ? `Interest ÷ debt is ${pct(w.interest_over_debt, 2)}; raised to the risk-free rate`
+        : "Interest expense ÷ debt"),
     li("Tax rate", pct(r.tax_rate, 1)),
     li("After-tax cost of debt", pct(w.after_tax_cost_of_debt, 2)),
     li("Weights: equity / debt", `${pct(w.weight_equity, 0)} / ${pct(w.weight_debt, 0)}`, null, "Market cap vs total debt"),
@@ -625,7 +628,9 @@ function sensitivityCard(r) {
   const b = r.base, cur = r.currency, g = b.grid;
   const midRow = Math.floor(g.rates.length / 2), midCol = Math.floor(g.growths.length / 2);
   const cell = (v, i, j) => {
-    if (!isNum(v)) return h("td", { class: "na" }, "n/a");
+    if (!isNum(v)) return hoverable(h("td", { class: "na" }, "n/m"), `WACC ${pct(g.rates[i], 2)} · terminal g ${pct(g.growths[j], 1)}`, () => [
+      { label: "Not meaningful", value: "WACC within 1 pt of growth" },
+    ]);
     const rel = v / r.price - 1;
     const t = Math.max(-1, Math.min(1, rel / 0.5));
     const p = Math.round(Math.abs(t) * 70);  // capped so the ink text stays readable
@@ -642,7 +647,7 @@ function sensitivityCard(r) {
   return h("div", { class: "card span-2" },
     h("div", { class: "card-head" },
       h("div", {}, h("h3", {}, "Sensitivity"),
-        h("p", { class: "sub" }, "Base-case value per share as the two biggest assumptions move. Outlined cell = base case.")),
+        h("p", { class: "sub" }, "Base-case value per share as the two biggest assumptions move. Outlined cell = base case. n/m = WACC too close to growth for a meaningful value.")),
       h("div", { class: "heat-legend" }, h("span", {}, "Below price"), h("span", { class: "bar" }), h("span", {}, "Above price"),
         h("span", {}, `(±50% saturates; grey ≈ ${money(r.price, cur)})`))),
     h("div", { class: "table-wrap", style: "border:0" },

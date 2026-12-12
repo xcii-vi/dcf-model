@@ -10,6 +10,7 @@ Worked example (check it on a calculator):
 import pytest
 
 from dcf import dcf_price
+from wacc import adjusted_beta
 from wacc import (
     after_tax_cost_of_debt,
     build_wacc,
@@ -73,3 +74,10 @@ def test_wacc_plugs_into_dcf():
     args = dict(base_fcf=100, growth_rates=[0.05] * 5, terminal_growth=0.02,
                 debt=200, cash=50, shares=10)
     assert dcf_price(rate=rate, **args) == pytest.approx(dcf_price(rate=0.088, **args))
+
+
+def test_adjusted_beta_pulls_toward_one():
+    # 2/3 x 0.4 + 1/3 x 1.0 = 0.6 ; 2/3 x 1.9 + 1/3 = 1.6 ; a beta of 1 stays 1
+    assert adjusted_beta(0.4) == pytest.approx(0.6)
+    assert adjusted_beta(1.9) == pytest.approx(1.6)
+    assert adjusted_beta(1.0) == pytest.approx(1.0)

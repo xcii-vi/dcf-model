@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from data import DEFAULT_COST_OF_DEBT, CompanyDataError, build_company
+from data import DEFAULT_COST_OF_DEBT, CompanyDataError, build_company, fiscal_year_label
 
 # Yahoo layout: rows = line items, columns = fiscal year-ends, NEWEST FIRST.
 YEARS = pd.to_datetime(["2026-09-30", "2025-09-30", "2024-09-30", "2023-09-30"])
@@ -102,3 +102,10 @@ def test_sec_figures_win_and_sources_are_labelled():
     assert c.price == 50 and c.beta == 1.2                  # still from Yahoo
     assert c.sources["Free cash flow"].startswith("SEC")
     assert c.sources["Share price"] == "Yahoo Finance"
+
+
+def test_fiscal_year_label_handles_52_53_week_years():
+    assert fiscal_year_label("2025-12-28") == "2025"
+    assert fiscal_year_label("2023-01-01") == "2022"   # JNJ's fiscal 2022
+    assert fiscal_year_label("2026-01-25") == "2026"   # NVDA calls this fiscal 2026
+    assert fiscal_year_label("2024-06-30") == "2024"

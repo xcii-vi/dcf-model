@@ -34,10 +34,40 @@ def test_full_pipeline_hand_checked():
 
 def test_wacc_built_from_capm_when_not_overridden():
     v = value_company(fake_company(), risk_free=0.04, equity_risk_premium=0.05)
-    # ke = 4% + 1.2*5% = 10% ; kd = 5%*(1-20%) = 4% ; E/D = 1250/300
-    expected = (1250 / 1550) * 0.10 + (300 / 1550) * 0.04
+    # adjusted beta = 2/3*1.2 + 1/3 = 1.1333 ; ke = 4% + 1.1333*5% = 9.6667%
+    # kd = 5%*(1-20%) = 4% ; E/D = 1250/300
+    ke = 0.04 + (2 / 3 * 1.2 + 1 / 3) * 0.05
+    expected = (1250 / 1550) * ke + (300 / 1550) * 0.04
     assert v.rate == pytest.approx(expected)
-    assert v.wacc_parts["cost_of_equity"] == pytest.approx(0.10)
+    assert v.wacc_parts["cost_of_equity"] == pytest.approx(0.096667, abs=1e-6)
+    assert v.wacc_parts["raw_beta"] == 1.2
+    assert v.wacc_parts["beta"] == pytest.approx(1.13333, abs=1e-5)
+
+
+def test_cost_of_debt_never_below_risk_free():
+    # interest / debt says 2%, but nobody borrows below the 4% government rate
+    v = value_company(fake_company(pre_tax_cost_of_debt=0.02), risk_free=0.04,
+                      equity_risk_premium=0.05)
+    assert v.wacc_parts["pre_tax_cost_of_debt"] == pytest.approx(0.04)
+    assert v.wacc_parts["after_tax_cost_of_debt"] == pytest.approx(0.04 * 0.8)
+    assert any("raised to the risk-free rate" in w for w in v.warnings)
+    # a normal 5% cost of debt is left alone, with no note
+    v2 = value_company(fake_company(), risk_free=0.04, equity_risk_premium=0.05)
+    assert v2.wacc_parts["pre_tax_cost_of_debt"] == pytest.approx(0.05)
+    assert not any("risk-free" in w for w in v2.warnings)
+
+
+def test_grid_blanks_cells_too_close_to_growth_but_keeps_base_case():
+    # WACC 6%, g 4%: grid row WACC 4% keeps only g 3% (exactly 1 pt below);
+    # g 3.5%-5% are within 1 pt or above it -> blank (n/m)
+    v = value_company(fake_company(), wacc_override=0.06, terminal_growth=0.04)
+    first_row = v.grid.iloc[0]                   # WACC 4%
+    assert first_row.notna().tolist() == [True, False, False, False, False]
+    assert v.grid.iloc[1].isna().sum() == 2      # WACC 5%: g 4.5% and 5% blank
+    assert v.grid.loc[0.06, 0.04] == pytest.approx(v.price_per_share)
+    # base spread only 0.5 pt: the base cell is still filled in
+    v2 = value_company(fake_company(), wacc_override=0.045, terminal_growth=0.04)
+    assert v2.grid.loc[0.045, 0.04] == pytest.approx(v2.price_per_share)
 
 
 def test_choose_base_fcf():

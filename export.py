@@ -24,10 +24,14 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.worksheet import Worksheet
 
+from data import fiscal_year_label
 from dcf import historical_cagr
 from scenarios import ScenarioSet
+from valuation import GRID_G_STEPS, GRID_MIN_SPREAD, GRID_RATE_STEPS
 
 BN = 1e9
+WACC_TOP = 52          # WACC BUILD-UP section starts here on each company sheet
+WACC_ROW = WACC_TOP + 13  # ...and its final WACC cell, which B6 points to
 PCT = "0.00%"
 PCT1 = "0.0%"
 NUM = "#,##0.00"
@@ -141,13 +145,12 @@ def _write_company(ws: Worksheet, r: ScenarioSet) -> None:
 
     # INPUTS (rows 4-11)
     _section(ws, 4, "INPUTS")
-    wacc_note = (f"CAPM: cost of equity {v.wacc_parts['cost_of_equity']:.2%} (beta {c.beta:.2f}), "
-                 f"after-tax debt {v.wacc_parts['after_tax_cost_of_debt']:.2%}, "
-                 f"E/D {v.wacc_parts['weight_equity']:.0%}/{v.wacc_parts['weight_debt']:.0%}"
-                 if v.wacc_parts else "your --wacc input")
+    built = v.wacc_parts is not None
+    wacc_note = (f"live formula from WACC BUILD-UP (row {WACC_ROW}); type a % here to override"
+                 if built else "your --wacc input")
     inputs = [
         (5, "Base FCF", v.base_fcf / BN, NUM, v.base_note),
-        (6, "WACC (discount rate)", v.rate, PCT, wacc_note),
+        (6, "WACC (discount rate)", f"=B{WACC_ROW}" if built else v.rate, PCT, wacc_note),
         (7, "Terminal growth", v.terminal_growth, PCT, "perpetual growth after the forecast"),
         (8, "Total debt", c.total_debt / BN, NUM, ""),
         (9, "Cash", c.total_cash / BN, NUM, ""),
@@ -155,8 +158,10 @@ def _write_company(ws: Worksheet, r: ScenarioSet) -> None:
         (11, "Current share price", c.price, NUM, "per share, live from Yahoo"),
     ]
     for row, label, value, fmt, note in inputs:
+        is_formula = isinstance(value, str) and value.startswith("=")
         _put(ws, row, 1, label)
-        _put(ws, row, 2, value, fmt, fill=INPUT_FILL)
+        _put(ws, row, 2, value, fmt, fill=None if is_formula else INPUT_FILL,
+             font=BOLD if is_formula else None)
         _put(ws, row, 3, note, font=ITALIC)
 
     # PROJECTION (rows 13-18): formulas
@@ -211,15 +216,26 @@ def _write_company(ws: Worksheet, r: ScenarioSet) -> None:
     _put(ws, 35, 8, "=G35/$B$11-1", PCT1, font=BOLD)
 
     # SENSITIVITY (rows 37-43)
-    _section(ws, 37, "SENSITIVITY: value per share, base case (rows = WACC, columns = terminal growth)")
-    grid: pd.DataFrame = v.grid
-    _header_row(ws, 38, ["WACC \\ g"] + [f"{g:.1%}" for g in grid.columns])
-    for i, (rate, row_vals) in enumerate(grid.iterrows(), start=39):
-        _put(ws, i, 1, rate, PCT, font=BOLD)
-        for j, x in enumerate(row_vals, start=2):
-            _put(ws, i, j, None if pd.isna(x) else float(x), NUM)
-    ws.conditional_formatting.add(f"B39:{get_column_letter(1 + len(grid.columns))}{38 + len(grid)}",
-                                  RED_TO_GREEN)
+    # Live: headers move with the WACC (B6) and terminal growth (B7) cells, and
+    # every cell re-runs the DCF on the projection row with its own (WACC, g):
+    #   (sum of FCF_t / (1+r)^t  +  TV / (1+r)^n  - debt + cash) / shares
+    # "n/m" where WACC is within 1 pt of g (TV = FCF / (r - g) explodes).
+    _section(ws, 37, "SENSITIVITY: value per share, base case (rows = WACC, columns = terminal growth; live)")
+    _header_row(ws, 38, ["WACC \\ g"])
+    fcf_row, year_row = f"$B$16:${L}$16", f"$B$14:${L}$14"
+    for j, dg in enumerate(GRID_G_STEPS, start=2):
+        G = get_column_letter(j)
+        _put(ws, 38, j, f"=$B$7{dg:+g}", PCT1, font=HEADER_FONT, fill=HEADER_FILL)
+        for i, dr in enumerate(GRID_RATE_STEPS, start=39):
+            r_cell, g_cell = f"$A{i}", f"{G}$38"
+            dcf = (f"(SUMPRODUCT({fcf_row}/(1+{r_cell})^{year_row})"
+                   f"+${L}$16*(1+{g_cell})/({r_cell}-{g_cell})/(1+{r_cell})^${L}$14"
+                   f"-$B$8+$B$9)/$B$10")
+            _put(ws, i, j, f'=IF({r_cell}-{g_cell}<MIN({GRID_MIN_SPREAD},$B$6-$B$7)-1E-9,"n/m",{dcf})', NUM)
+    for i, dr in enumerate(GRID_RATE_STEPS, start=39):
+        _put(ws, i, 1, f"=$B$6{dr:+g}", PCT, font=BOLD)
+    last_grid_col = get_column_letter(1 + len(GRID_G_STEPS))
+    ws.conditional_formatting.add(f"B39:{last_grid_col}{38 + len(GRID_RATE_STEPS)}", RED_TO_GREEN)
 
     # REVERSE DCF + NOTES
     _section(ws, 45, "REVERSE DCF")
@@ -234,11 +250,14 @@ def _write_company(ws: Worksheet, r: ScenarioSet) -> None:
 
     _section(ws, 48, "FCF HISTORY")
     for j, (year, fcf) in enumerate(zip(c.fcf_years, c.fcf_history), start=2):
-        _put(ws, 49, j, year[:4], font=BOLD)
+        _put(ws, 49, j, fiscal_year_label(year), font=BOLD)
         _put(ws, 50, j, fcf / BN, NUM)
     _put(ws, 50, 1, "Free cash flow")
 
     row = 52
+    if v.wacc_parts:
+        _write_wacc_buildup(ws, v.wacc_parts, c.market_cap)
+        row = WACC_ROW + 2
     if c.sources:
         _section(ws, row, "DATA SOURCES")
         for item, src in c.sources.items():
@@ -256,6 +275,34 @@ def _write_company(ws: Worksheet, r: ScenarioSet) -> None:
     for col in range(2, max(10, last_col + 1)):
         ws.column_dimensions[get_column_letter(col)].width = 13
     ws.freeze_panes = "B4"
+
+
+def _write_wacc_buildup(ws: Worksheet, w: dict, market_cap: float) -> None:
+    """CAPM -> WACC as live formulas. Yellow = inputs; B6 points at the result."""
+    t = WACC_TOP
+    _section(ws, t, "WACC BUILD-UP (CAPM; yellow cells are inputs)")
+    lines = [  # (row offset, label, value or formula, format, note)
+        (1, "Risk-free rate", w["risk_free"], PCT, "10-year government bond yield"),
+        (2, "Beta, raw", w["raw_beta"], "0.00", "measured from past prices (Yahoo Finance)"),
+        (3, "Beta, adjusted", f"=2/3*B{t+2}+1/3", "0.00", "Blume: 2/3 raw + 1/3 x 1.0 (betas drift toward 1)"),
+        (4, "Equity risk premium", w["equity_risk_premium"], PCT, "extra return for owning stocks"),
+        (5, "Cost of equity", f"=B{t+1}+B{t+3}*B{t+4}", PCT, "CAPM: risk-free + beta x premium"),
+        (6, "Interest / debt", w["interest_over_debt"], PCT, "interest expense / total debt from filings"),
+        (7, "Pre-tax cost of debt", f"=MAX(B{t+6},B{t+1})", PCT, "never below the risk-free rate"),
+        (8, "Tax rate", w["tax_rate"], PCT1, "effective rate: income tax / pre-tax income"),
+        (9, "After-tax cost of debt", f"=B{t+7}*(1-B{t+8})", PCT, "interest is tax-deductible"),
+        (10, "Market cap (bn)", market_cap / BN, NUM, "equity at market value"),
+        (11, "Weight of equity", f"=B{t+10}/(B{t+10}+B8)", PCT1, "E / (E + D), debt from B8"),
+        (12, "Weight of debt", f"=1-B{t+11}", PCT1, ""),
+        (13, "WACC", f"=B{t+11}*B{t+5}+B{t+12}*B{t+9}", PCT, "feeds the WACC input in B6"),
+    ]
+    for off, label, value, fmt, note in lines:
+        formula = isinstance(value, str)
+        bold = off in (5, 13)
+        _put(ws, t + off, 1, label, font=BOLD if bold else None)
+        _put(ws, t + off, 2, value, fmt, fill=None if formula else INPUT_FILL,
+             font=BOLD if bold else None)
+        _put(ws, t + off, 3, note, font=ITALIC)
 
 
 # --- public ----------------------------------------------------------------------

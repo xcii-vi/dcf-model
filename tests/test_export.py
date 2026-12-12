@@ -53,3 +53,29 @@ def test_company_sheet_uses_live_formulas(workbook):
 def test_default_path():
     p = default_path(["AAPL", "VOD.L"], today=dt.date(2026, 12, 7))
     assert str(p) == "exports/dcf_AAPL_VOD.L_2026-12-07.xlsx"
+
+
+def test_wacc_is_built_live_from_capm(tmp_path):
+    # no --wacc override -> the sheet carries the whole CAPM build-up as formulas
+    s = run_scenarios(fake_company(ticker="CAP"), risk_free=0.04, equity_risk_premium=0.05)
+    ws = load_workbook(write_workbook([s], tmp_path / "w.xlsx", SETTINGS))["CAP"]
+    assert ws["B6"].value == "=B65"                     # WACC input points at the build-up
+    assert ws["B53"].value == pytest.approx(0.04)       # risk-free (input)
+    assert ws["B54"].value == pytest.approx(1.2)        # raw beta (input)
+    assert ws["B55"].value == "=2/3*B54+1/3"            # adjusted beta
+    assert ws["B57"].value == "=B53+B55*B56"            # CAPM
+    assert ws["B59"].value == "=MAX(B58,B53)"           # cost of debt floor
+    assert ws["B65"].value == "=B63*B57+B64*B61"        # WACC
+    # a calculator check of the same chain matches the Python WACC
+    ke = 0.04 + (2 / 3 * 1.2 + 1 / 3) * 0.05
+    w_e = ws["B62"].value / (ws["B62"].value + ws["B8"].value)
+    assert w_e * ke + (1 - w_e) * 0.05 * 0.8 == pytest.approx(s.base.rate)
+
+
+def test_sensitivity_grid_is_live(workbook):
+    wb, _ = workbook
+    ws = wb["AAA"]
+    assert ws["A41"].value == "=$B$6+0"                 # middle row = the WACC cell
+    assert ws["D38"].value == "=$B$7+0"                 # middle column = terminal growth
+    assert ws["D41"].value.startswith("=IF($A41-D$38<MIN(0.01,$B$6-$B$7)")
+    assert "SUMPRODUCT($B$16:$F$16/(1+$A41)^$B$14:$F$14)" in ws["D41"].value

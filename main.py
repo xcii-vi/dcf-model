@@ -19,7 +19,7 @@ import sys
 
 import pandas as pd
 
-from data import CompanyDataError, fetch_company
+from data import CompanyDataError, fetch_company, fiscal_year_label
 from dcf import discount_factor, growth_path, historical_cagr
 from scenarios import ScenarioSet, run_scenarios
 from valuation import BASE_METHODS, Valuation
@@ -45,16 +45,16 @@ def print_report(v: Valuation) -> None:
     print(LINE)
 
     print("1) INPUTS")
-    hist = ", ".join(f"{y[:4]}: {bn(f)}" for y, f in zip(c.fcf_years, c.fcf_history))
+    hist = ", ".join(f"{fiscal_year_label(y)}: {bn(f)}" for y, f in zip(c.fcf_years, c.fcf_history))
     print(f"   FCF history        {hist}")
     print(f"   Base FCF           {bn(v.base_fcf)}  ({v.base_note})")
     print(f"   Growth path        {', '.join(f'{g:.1%}' for g in v.growth_rates)}  ({v.growth_note})")
     print(f"   Terminal growth    {v.terminal_growth:.2%}")
     if v.wacc_parts:
         w = v.wacc_parts
-        print(f"   Cost of equity     {w['cost_of_equity']:.2%}  (CAPM, beta {c.beta:.2f})")
+        print(f"   Cost of equity     {w['cost_of_equity']:.2%}  (CAPM, adjusted beta {w['beta']:.2f}, raw {c.beta:.2f})")
         print(f"   Cost of debt (AT)  {w['after_tax_cost_of_debt']:.2%}  "
-              f"(pre-tax {c.pre_tax_cost_of_debt:.2%}, tax {c.tax_rate:.1%})")
+              f"(pre-tax {w['pre_tax_cost_of_debt']:.2%}, tax {c.tax_rate:.1%})")
         print(f"   Weights E / D      {w['weight_equity']:.1%} / {w['weight_debt']:.1%}")
         print(f"   WACC               {v.rate:.2%}")
     else:
@@ -166,7 +166,7 @@ def print_comparison(results: list[ScenarioSet], failures: dict[str, str]) -> No
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="DCF valuation with live Yahoo Finance data.")
+    p = argparse.ArgumentParser(description="DCF valuation from SEC EDGAR filings (price and beta from Yahoo Finance).")
     p.add_argument("tickers", nargs="+", help="one or more tickers, e.g. AAPL MSFT VOD.L")
     p.add_argument("--rf", type=float, default=0.042, help="risk-free rate (default 0.042)")
     p.add_argument("--erp", type=float, default=0.055, help="equity risk premium (default 0.055)")
