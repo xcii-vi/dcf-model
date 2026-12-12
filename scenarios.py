@@ -86,7 +86,7 @@ def run_scenarios(
     risk_free: float = 0.042,
     equity_risk_premium: float = 0.055,
     terminal_growth: float = 0.025,
-    years: int = 5,
+    years: int = 10,
     wacc_override: float | None = None,
     growth_override: float | None = None,
     base: str = "latest",

@@ -14,8 +14,8 @@ SETTINGS = dict(risk_free=0.042, equity_risk_premium=0.055, terminal_growth=0.02
 
 @pytest.fixture
 def workbook(tmp_path):
-    a = run_scenarios(fake_company(ticker="AAA"), wacc_override=0.10)
-    b = run_scenarios(fake_company(ticker="BBB", price=10.0), wacc_override=0.09)
+    a = run_scenarios(fake_company(ticker="AAA"), wacc_override=0.10, years=5)
+    b = run_scenarios(fake_company(ticker="BBB", price=10.0), wacc_override=0.09, years=5)
     path = write_workbook([a, b], tmp_path / "out.xlsx", SETTINGS)
     return load_workbook(path), a
 

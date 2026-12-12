@@ -145,7 +145,7 @@ def _params(
     rf: float = Query(0.042, ge=0, le=0.20),
     erp: float = Query(0.055, ge=0, le=0.20),
     tg: float = Query(0.025, ge=-0.02, le=0.05),
-    years: int = Query(5, ge=1, le=15),
+    years: int = Query(10, ge=1, le=15),
     wacc: float | None = Query(None, ge=0.01, le=0.40),
     growth: float | None = Query(None, ge=-0.5, le=1.0),
     base: str = Query("latest"),

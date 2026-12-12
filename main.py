@@ -171,7 +171,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--rf", type=float, default=0.042, help="risk-free rate (default 0.042)")
     p.add_argument("--erp", type=float, default=0.055, help="equity risk premium (default 0.055)")
     p.add_argument("--tg", type=float, default=0.025, help="terminal growth (default 0.025)")
-    p.add_argument("--years", type=int, default=5, help="forecast years (default 5)")
+    p.add_argument("--years", type=int, default=10, help="forecast years (default 10)")
     p.add_argument("--wacc", type=float, help="use this discount rate instead of CAPM/WACC")
     p.add_argument("--growth", type=float, help="starting growth rate instead of historical")
     p.add_argument("--base", choices=BASE_METHODS, default="latest",

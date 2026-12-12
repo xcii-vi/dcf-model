@@ -5,7 +5,7 @@
 "use strict";
 
 const MAX_TICKERS = 5;
-const DEFAULTS = { rf: 4.2, erp: 5.5, tg: 2.5, wacc: "", growth: "", years: "5", base: "latest" };
+const DEFAULTS = { rf: 4.2, erp: 5.5, tg: 2.5, wacc: "", growth: "", years: "10", base: "latest" };
 
 const state = {
   tickers: [],

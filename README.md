@@ -55,7 +55,7 @@ python main.py AAPL MSFT --excel          # also save a live Excel model to expo
 python main.py AAPL MSFT --detail         # comparison + every full report
 python main.py MSFT --base avg3           # smooth a lumpy FCF year with a 3-year average
 python main.py AAPL --wacc 0.09           # test your own discount rate
-python main.py AAPL --tg 0.03 --years 10  # longer forecast, higher terminal growth
+python main.py AAPL --tg 0.03 --years 5   # shorter forecast, higher terminal growth
 python main.py NVDA --growth 0.15         # override the starting growth rate
 ```
 
@@ -64,7 +64,7 @@ python main.py NVDA --growth 0.15         # override the starting growth rate
 | `--rf` | risk-free rate | 0.042 |
 | `--erp` | equity risk premium | 0.055 |
 | `--tg` | terminal (perpetual) growth | 0.025 |
-| `--years` | forecast years | 5 |
+| `--years` | forecast years | 10 |
 | `--wacc` | use this discount rate instead of CAPM/WACC | computed |
 | `--growth` | starting growth rate (fades to `--tg`) | historical FCF CAGR, clamped 0–15% |
 | `--base` | base FCF: `latest` year, `avg3`, or `conservative` (lower of the two) | latest |
